@@ -1,0 +1,20 @@
+[
+  {
+    "title": "Airplane",
+    "file": "/examples/airplane.jpg",
+    "description": "M1 - Airplane test sample",
+    "model": "airplane"
+  },
+  {
+    "title": "Umbrella",
+    "file": "/examples/umbrella.jpg",
+    "description": "M2 - Umbrella test sample",
+    "model": "umbrella"
+  },
+  {
+    "title": "Fire Extinguisher",
+    "file": "/examples/fire-extinguisher.jpg",
+    "description": "M3 - Fire Extinguisher test sample",
+    "model": "fire-extinguisher"
+  }
+]

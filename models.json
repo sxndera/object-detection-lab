@@ -1,0 +1,29 @@
+[
+  {
+    "id": "airplane",
+    "title": "Airplane",
+    "file": "/models/airplane.onnx",
+    "size": 320,
+    "labels": [
+      "airplane"
+    ]
+  },
+  {
+    "id": "umbrella",
+    "title": "Umbrella",
+    "file": "/models/umbrella.onnx",
+    "size": 320,
+    "labels": [
+      "umbrella"
+    ]
+  },
+  {
+    "id": "fire-extinguisher",
+    "title": "Fire Extinguisher",
+    "file": "/models/fire-extinguisher.onnx",
+    "size": 320,
+    "labels": [
+      "fire_extinguisher"
+    ]
+  }
+]

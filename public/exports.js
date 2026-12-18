@@ -1,0 +1,22 @@
+"use strict";
+const LabExport = (() => {
+  const records = {single:[], batch:[]};
+  const section = document.createElement('section');
+  section.className='tools'; section.style.marginTop='24px';
+  section.innerHTML='<h2>Download results and reports</h2><p class="small">Exports the last completed photo detection and successful images from the latest batch. Live camera frames are not stored.</p><label for="export-source">Result source</label><select id="export-source"><option value="single">Single image</option><option value="batch">Batch images</option></select><label for="export-image">Annotated image</label><select id="export-image"></select><div class="camera-actions"><button type="button" id="export-png">Download PNG</button><button type="button" id="export-csv">Download CSV</button><button type="button" id="export-report">Print report / Save PDF</button></div><p id="export-status" role="status"></p>';
+  document.querySelector('main footer').before(section);
+  const el=id=>document.getElementById(id), source=el('export-source'), images=el('export-image');
+  const current=()=>records[source.value];
+  function sync(){images.replaceChildren();current().forEach((r,i)=>images.add(new Option(r.filename,String(i))));for(const id of ['export-png','export-csv','export-report'])el(id).disabled=!current().length;el('export-status').textContent=current().length+' completed image result(s) available.';}
+  function clear(kind){records[kind]=[];sync();}
+  function add(kind,filename,models,threshold,boxes,inference,processing,canvas){records[kind].push({filename,models:models.map(m=>m.title).join('; '),threshold,boxes:boxes.map(b=>({...b})),inference,processing,timestamp:new Date().toISOString(),png:canvas.toDataURL('image/png')});source.value=kind;sync();}
+  function download(url,name){const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();}
+  function cell(value){let s=String(value??'');if(/^[\s]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
+  function rows(){return current().flatMap(r=>(r.boxes.length?r.boxes:[null]).map(b=>[r.timestamp,r.filename,r.models,r.threshold,r.boxes.length,b?.model,b?.label,b?.score,r.inference.toFixed(1),r.processing.toFixed(1)]));}
+  const headers=['Timestamp UTC','Filename','Selected models','Threshold (0-1)','Prediction count','Prediction model','Label','Confidence (0-1)','ONNX inference ms (sum)','Processing ms'];
+  source.addEventListener('change',sync);
+  el('export-png').onclick=()=>{const r=current()[Number(images.value)];if(r)download(r.png,'annotated-'+r.filename.replace(/[^a-z0-9._-]/gi,'_')+'.png');};
+  el('export-csv').onclick=()=>{const csv=[headers,...rows()].map(r=>r.map(cell).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));download(url,'detection-'+source.value+'.csv');setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  el('export-report').onclick=()=>{const w=window.open('','_blank');if(!w){el('export-status').textContent='Allow popups to open the report.';return;}const d=w.document;d.title='Object Detection Report';const style=d.createElement('style');style.textContent='body{font:14px Arial;margin:32px;color:#172d36} img{max-width:360px;max-height:280px} article{break-inside:avoid;border-top:1px solid #aaa;padding:12px 0}';d.head.append(style);const addText=(parent,tag,text)=>{const n=d.createElement(tag);n.textContent=text;parent.append(n);return n;};addText(d.body,'h1','Object Detection Report');addText(d.body,'p','YOLO11n / ONNX Runtime | '+source.value+' | Predictions are not verified ground truth.');const button=addText(d.body,'button','Print / Save as PDF');button.onclick=()=>w.print();for(const r of current()){const a=d.createElement('article');d.body.append(a);addText(a,'h2',r.filename);addText(a,'p',`${r.timestamp} | ${r.models} | Threshold ${r.threshold*100}% | ${r.boxes.length} predictions`);addText(a,'p',`ONNX inference (sum): ${r.inference.toFixed(1)} ms | Processing: ${r.processing.toFixed(1)} ms`);const img=d.createElement('img');img.src=r.png;a.append(img);for(const b of r.boxes)addText(a,'p',`${b.model}: ${b.label} — ${(b.score*100).toFixed(1)}%`);if(!r.boxes.length)addText(a,'p','No objects met the threshold.');}};
+  sync();return {clear,add};
+})();

@@ -23,7 +23,20 @@ function color(label) {
   const n = example[label] ?? Array.from(label).reduce((sum,c) => sum + c.codePointAt(0), 0) % palette.length;
   return palette[n];
 }
-function display(boxes) {
+function renderClassCounts(boxes, completed) {
+  const panel = $("class-counts");
+  panel.hidden = !completed;
+  const counts = new Map();
+  for (const box of boxes) {
+    const label = String(box.label).trim().toLowerCase().replace(/\s+/g, "_");
+    counts.set(label, (counts.get(label) || 0) + 1);
+  }
+  for (const label of ["airplane", "umbrella", "fire_extinguisher"]) {
+    $("class-count-" + label).textContent = counts.get(label) || 0;
+  }
+}
+function display(boxes, completed = false) {
+  renderClassCounts(boxes, completed);
   $("list").replaceChildren();
   $("count").textContent = boxes.length + (boxes.length === 1 ? " object" : " objects");
   if (!photo) return;
@@ -113,7 +126,7 @@ $("detect").addEventListener("click", async () => {
       try { const r = await Detector.runFrame(photo, model, Number($("confidence").value)/100, session); boxes.push(...r.boxes); inference += r.inferenceMs; } finally { await session.release(); }
     }
     const elapsed = performance.now() - started;
-    boxes.sort((a, b) => b.score - a.score); display(boxes);
+    boxes.sort((a, b) => b.score - a.score); display(boxes, true);
     LabExport.add("single", $("file-name").textContent, selection, Number($("confidence").value)/100, boxes, inference, elapsed, preview);
     if (globalThis.LabDB) await globalThis.LabDB.record({sourceType:currentSourceType, filename:$("file-name").textContent, models:selection, threshold:Number($("confidence").value)/100, boxes, inferenceMs:inference, processingMs:elapsed});
     $("status").textContent = (boxes.length ? "Detection complete." : "No objects met this threshold.") + " Total processing: " + elapsed.toFixed(0) + " ms (includes model loading).";
@@ -213,7 +226,7 @@ $("camera-start").addEventListener("click", async () => {
       }
       if (!cameraActive) break;
       photo = frame; preview.hidden = false; $("empty").hidden = true;
-      boxes.sort((a,b)=>b.score-a.score); display(boxes);
+      boxes.sort((a,b)=>b.score-a.score); display(boxes, true);
       const processing = performance.now() - began;
       latestCameraDetection = {
         sourceType: "camera",

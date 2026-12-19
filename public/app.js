@@ -5,6 +5,7 @@ const controls = $("detector"), picker = $("photo"), preview = $("result");
 let models = [], photo = null, busy = false, imageTicket = 0;
 let cameraActive = false, cameraStream = null;
 let currentSourceType = "upload";
+let latestCameraDetection = null, cameraSaveButton = null;
 
 function lock() {
   controls.disabled = busy || !models.length;
@@ -13,6 +14,7 @@ function lock() {
   picker.disabled = $("confidence").disabled = busy;
   $("detect").disabled = busy || !models.length || !photo;
   $("samples").querySelectorAll("button").forEach(button => button.disabled = busy);
+  if (cameraSaveButton) cameraSaveButton.disabled = !latestCameraDetection;
 }
 
 const palette = ["#ffb323","#35dca1","#6cc5ff","#e98cff","#ff8e79"];
@@ -55,7 +57,15 @@ function display(boxes) {
     $("list").append(li);
   }
 }
+function clearCameraSnapshot() {
+  latestCameraDetection = null;
+  if (cameraSaveButton) {
+    cameraSaveButton.disabled = true;
+    cameraSaveButton.textContent = "Save Camera Detection";
+  }
+}
 async function loadPhoto(url, description, isObjectURL = false) {
+  clearCameraSnapshot();
   const ticket = ++imageTicket;
   photo = null; preview.hidden = true; $("empty").hidden = false; display([]); lock();
   try {
@@ -72,6 +82,7 @@ async function loadPhoto(url, description, isObjectURL = false) {
   }
 }
 function resetResults() {
+  if (!cameraActive) clearCameraSnapshot();
   if (photo) {display([]); $("status").textContent = "Select Detect objects to apply this setting.";}
 }
 picker.addEventListener("change", () => {
@@ -132,6 +143,35 @@ async function start() {
   lock();
 }
 const video = $("camera-source");
+const cameraActions = document.querySelector(".camera-actions");
+cameraSaveButton = document.createElement("button");
+cameraSaveButton.id = "camera-save";
+cameraSaveButton.type = "button";
+cameraSaveButton.textContent = "Save Camera Detection";
+cameraSaveButton.disabled = true;
+cameraActions.append(cameraSaveButton);
+
+cameraSaveButton.addEventListener("click", async () => {
+  if (!latestCameraDetection) return;
+  if (!globalThis.LabDB) {
+    $("status").textContent = "Database module is unavailable. Camera detection was not saved.";
+    return;
+  }
+  cameraSaveButton.disabled = true;
+  cameraSaveButton.textContent = "Saving...";
+  const result = await globalThis.LabDB.record(latestCameraDetection);
+  if (result?.saved) {
+    cameraSaveButton.textContent = "Saved";
+    $("status").textContent = "Camera detection saved to Detection History.";
+  } else {
+    cameraSaveButton.textContent = "Save Camera Detection";
+    cameraSaveButton.disabled = false;
+    $("status").textContent = result?.reason === "not-signed-in"
+      ? "Sign in first to save a camera detection."
+      : "Camera detection could not be saved.";
+  }
+});
+
 function stopCamera() {
   cameraActive = false;
   cameraStream?.getTracks().forEach(track => track.stop());
@@ -141,6 +181,7 @@ $("camera-stop").addEventListener("click", stopCamera);
 window.addEventListener("pagehide", stopCamera);
 $("camera-start").addEventListener("click", async () => {
   if (busy || !models.length) return;
+  clearCameraSnapshot();
   busy = cameraActive = true; ++imageTicket; lock();
   photo = null; display([]); preview.hidden = true; $("empty").hidden = false;
   picker.value = ""; $("file-name").textContent = "Live camera";
@@ -173,8 +214,20 @@ $("camera-start").addEventListener("click", async () => {
       if (!cameraActive) break;
       photo = frame; preview.hidden = false; $("empty").hidden = true;
       boxes.sort((a,b)=>b.score-a.score); display(boxes);
+      const processing = performance.now() - began;
+      latestCameraDetection = {
+        sourceType: "camera",
+        filename: "Live camera capture",
+        models: selection,
+        threshold: Number($("confidence").value) / 100,
+        boxes: boxes.map(box => ({...box})),
+        inferenceMs: inference,
+        processingMs: processing
+      };
+      cameraSaveButton.disabled = false;
+      cameraSaveButton.textContent = "Save Camera Detection";
       $("camera-info").textContent = "Live camera | ONNX inference: " + inference.toFixed(1) + " ms (sum of selected models)";
-      $("status").textContent = (boxes.length ? "Live detection." : "No objects met this threshold.") + " Frame processing: " + (performance.now()-began).toFixed(0) + " ms.";
+      $("status").textContent = (boxes.length ? "Live detection." : "No objects met this threshold.") + " Frame processing: " + processing.toFixed(0) + " ms. Click Save Camera Detection to store this frame.";
       await new Promise(r=>setTimeout(r,100));
     }
   } catch(e) { failure = e.message; }
@@ -182,8 +235,8 @@ $("camera-start").addEventListener("click", async () => {
     stopCamera(); video.srcObject = null; cameraStream = null;
     await Promise.allSettled(sessions.map(({session})=>session.release()));
     photo = null; busy = false; lock();
-    $("camera-info").textContent = "Camera is off.";
-    $("status").textContent = failure ? "Camera error: " + failure : "Camera stopped. Choose a photo or restart camera.";
+    $("camera-info").textContent = latestCameraDetection ? "Camera is off. Last camera result is available to save." : "Camera is off.";
+    $("status").textContent = failure ? "Camera error: " + failure : (latestCameraDetection ? "Camera stopped. You can save the last camera detection or choose another input." : "Camera stopped. Choose a photo or restart camera.");
   }
 });
 start();
